@@ -1,5 +1,5 @@
-import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -53,6 +53,22 @@ export default function ProfileIndexScreen() {
   const assessment = useLatestAssessment();
   const legacy = useLegacyAssessment();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+
+  // This screen stays mounted under the sub-pages, so pick up what they saved
+  // when returning to it (the initial focus is already covered by the first load).
+  const focusedOnce = useRef(false);
+  const reloadProfile = profile.reload;
+  const reloadPrefs = prefs.reload;
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      reloadProfile();
+      reloadPrefs();
+    }, [reloadProfile, reloadPrefs]),
+  );
 
   const loading = profile.loading || prefs.loading;
   const p = profile.value;

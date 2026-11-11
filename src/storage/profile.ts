@@ -347,6 +347,54 @@ function mapStyleAssessment(
 
 // ---------- Access ----------
 
+function userProfileColumns(profile: UserProfile): Json {
+  return {
+    plan: profile.plan,
+    name: profile.name,
+    mobile: profile.mobile,
+    body_info: {
+      height_cm: profile.heightCm,
+      weight_kg: profile.weightKg,
+      birth_year: profile.birthYear,
+      build: profile.build,
+    },
+    sizes: profile.sizes,
+  };
+}
+
+function preferencesColumns(prefs: Preferences): Json {
+  return {
+    style_text: prefs.styleText,
+    fit_preferences: prefs.fit,
+    colors: prefs.colors,
+    occasions: prefs.occasions,
+    stores: prefs.stores,
+    budget: prefs.budget,
+    app_settings: {
+      units: prefs.units,
+      auto_tag: prefs.autoTag,
+      auto_assess: prefs.autoAssess,
+      onboarding_completed: prefs.onboardingCompleted,
+      assessment_paywall_shown: prefs.assessmentPaywallShown,
+    },
+    climate: prefs.climate,
+  };
+}
+
+// The entries of `next` that differ from `previous` (all of them when there is
+// no previous), or null when nothing changed.
+function changedColumns(next: Json, previous: Json | null): Json | null {
+  const changed = previous
+    ? Object.fromEntries(
+        Object.entries(next).filter(
+          ([key, value]) =>
+            JSON.stringify(value) !== JSON.stringify(previous[key]),
+        ),
+      )
+    : next;
+  return Object.keys(changed).length > 0 ? changed : null;
+}
+
 async function requireUserId(): Promise<string> {
   const {
     data: { user },
@@ -365,20 +413,22 @@ export const profileStore = {
     return data ? mapUserProfile(data as UserProfileRow) : EMPTY_PROFILE;
   },
 
-  async saveUserProfile(profile: UserProfile): Promise<void> {
+  // Pass `previous` (the value this edit started from) to write only the columns
+  // that changed, so a screen holding a stale copy can't overwrite fields saved
+  // elsewhere since it loaded.
+  async saveUserProfile(
+    profile: UserProfile,
+    previous: UserProfile | null = null,
+  ): Promise<void> {
     const userId = await requireUserId();
+    const columns = changedColumns(
+      userProfileColumns(profile),
+      previous && userProfileColumns(previous),
+    );
+    if (!columns) return;
     const { error } = await supabase.from("user_profile").upsert({
       user_id: userId,
-      plan: profile.plan,
-      name: profile.name,
-      mobile: profile.mobile,
-      body_info: {
-        height_cm: profile.heightCm,
-        weight_kg: profile.weightKg,
-        birth_year: profile.birthYear,
-        build: profile.build,
-      },
-      sizes: profile.sizes,
+      ...columns,
       updated_at: new Date().toISOString(),
     });
     if (error) throw error;
@@ -395,24 +445,36 @@ export const profileStore = {
     return data ? mapPreferences(data as PreferencesRow) : EMPTY_PREFERENCES;
   },
 
-  async savePreferences(prefs: Preferences): Promise<void> {
+  // See saveUserProfile for `previous`. app_settings packs several independent
+  // settings into one column, so changed keys are merged into the stored object
+  // rather than replacing it.
+  async savePreferences(
+    prefs: Preferences,
+    previous: Preferences | null = null,
+  ): Promise<void> {
     const userId = await requireUserId();
+    const columns = changedColumns(
+      preferencesColumns(prefs),
+      previous && preferencesColumns(previous),
+    );
+    if (!columns) return;
+    if (previous && columns.app_settings) {
+      const { data, error } = await supabase
+        .from("preferences")
+        .select("app_settings")
+        .maybeSingle();
+      if (error) throw error;
+      columns.app_settings = {
+        ...obj(data?.app_settings),
+        ...changedColumns(
+          columns.app_settings as Json,
+          preferencesColumns(previous).app_settings as Json,
+        ),
+      };
+    }
     const { error } = await supabase.from("preferences").upsert({
       user_id: userId,
-      style_text: prefs.styleText,
-      fit_preferences: prefs.fit,
-      colors: prefs.colors,
-      occasions: prefs.occasions,
-      stores: prefs.stores,
-      budget: prefs.budget,
-      app_settings: {
-        units: prefs.units,
-        auto_tag: prefs.autoTag,
-        auto_assess: prefs.autoAssess,
-        onboarding_completed: prefs.onboardingCompleted,
-        assessment_paywall_shown: prefs.assessmentPaywallShown,
-      },
-      climate: prefs.climate,
+      ...columns,
       updated_at: new Date().toISOString(),
     });
     if (error) throw error;

@@ -18,12 +18,16 @@ interface LoadState<T> {
   error: string | null;
 }
 
-function useLoad<T>(load: () => Promise<T>): LoadState<T> {
+function useLoad<T>(
+  load: () => Promise<T>,
+): LoadState<T> & { reload: () => void } {
   const [state, setState] = useState<LoadState<T>>({
     data: null,
     loading: true,
     error: null,
   });
+  const [generation, setGeneration] = useState(0);
+  const reload = useCallback(() => setGeneration((g) => g + 1), []);
   useEffect(() => {
     let cancelled = false;
     load()
@@ -33,17 +37,18 @@ function useLoad<T>(load: () => Promise<T>): LoadState<T> {
       .catch(
         (err) =>
           !cancelled &&
-          setState({
-            data: null,
+          setState((previous) => ({
+            data: previous.data,
             loading: false,
             error: err instanceof Error ? err.message : "Couldn’t load.",
-          }),
+          })),
       );
     return () => {
       cancelled = true;
     };
-  }, [load]);
-  return state;
+  }, [load, generation]);
+  // A reload keeps showing the previous data until the new load lands.
+  return { ...state, reload };
 }
 
 const loadProfile = () => profileStore.getUserProfile();
@@ -55,27 +60,31 @@ const loadLegacyAssessment = () =>
 export function useUserProfile(): DraftSave<UserProfile> & {
   loading: boolean;
   loadError: string | null;
+  reload: () => void;
 } {
-  const { data, loading, error } = useLoad(loadProfile);
+  const { data, loading, error, reload } = useLoad(loadProfile);
   const write = useCallback(
-    (next: UserProfile) => profileStore.saveUserProfile(next),
+    (next: UserProfile, original: UserProfile | null) =>
+      profileStore.saveUserProfile(next, original),
     [],
   );
   const draft = useDraftSave(data, write);
-  return { ...draft, loading, loadError: error };
+  return { ...draft, loading, loadError: error, reload };
 }
 
 export function usePreferences(): DraftSave<Preferences> & {
   loading: boolean;
   loadError: string | null;
+  reload: () => void;
 } {
-  const { data, loading, error } = useLoad(loadPreferences);
+  const { data, loading, error, reload } = useLoad(loadPreferences);
   const write = useCallback(
-    (next: Preferences) => profileStore.savePreferences(next),
+    (next: Preferences, original: Preferences | null) =>
+      profileStore.savePreferences(next, original),
     [],
   );
   const draft = useDraftSave(data, write);
-  return { ...draft, loading, loadError: error };
+  return { ...draft, loading, loadError: error, reload };
 }
 
 export function useLatestAssessment(): LoadState<StyleAssessmentRecord | null> {

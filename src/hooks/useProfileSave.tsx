@@ -52,7 +52,7 @@ export interface DraftSave<T> {
 
 export function useDraftSave<T extends object>(
   initial: T | null,
-  write: (value: T) => Promise<void>,
+  write: (value: T, original: T | null) => Promise<void>,
 ): DraftSave<T> {
   const [value, setValue] = useState<T | null>(initial);
   const [dirty, setDirty] = useState(false);
@@ -64,8 +64,13 @@ export function useDraftSave<T extends object>(
   const savingRef = useRef(false);
   const { markSaved } = useSaveStatus();
 
+  // Take freshly loaded data unless the user has unsaved edits on top of the old copy.
   useEffect(() => {
-    if (initial !== null && valueRef.current === null) {
+    if (
+      initial !== null &&
+      (valueRef.current === null ||
+        sameValue(valueRef.current, originalRef.current))
+    ) {
       valueRef.current = initial;
       originalRef.current = initial;
       setValue(initial);
@@ -93,7 +98,7 @@ export function useDraftSave<T extends object>(
     savingRef.current = true;
     setSaving(true);
     try {
-      await write(next);
+      await write(next, originalRef.current);
       if (revision.current === savingRevision) {
         originalRef.current = next;
         setDirty(false);
