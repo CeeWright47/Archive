@@ -2,6 +2,8 @@ import { supabase } from "@/lib/supabase";
 
 export interface CatalogResult {
   name: string;
+  /** Only when a label or logo is visible in the photo. */
+  brand?: string | null;
   category: "top" | "bottom" | "shoes" | "outerwear" | "accessory";
   color: string;
   material: string;
@@ -109,31 +111,45 @@ function readableBody(value: unknown): EdgeFunctionError | null {
 }
 
 async function readableError(error: unknown): Promise<Error> {
-  // Some SDK versions/paths expose the parsed body directly on the error.
-  const direct = readableBody(error);
-  if (direct) return direct;
-
-  // Otherwise error.context is the raw fetch Response for an HTTP error.
-  // Duck-type rather than `instanceof Response` — React Native's fetch
-  // polyfill doesn't always line up with the global Response constructor
-  // this module sees.
+  // A thrown FunctionsHttpError's own `.message` is always a fixed generic
+  // string ("Edge Function returned a non-2xx status code") — never the
+  // real body an Edge Function sent back. That body lives on
+  // `error.context`, the raw fetch Response, read below. Duck-type rather
+  // than `instanceof Response` — React Native's fetch polyfill doesn't
+  // always line up with the global Response constructor this module sees.
   const context = (error as { context?: unknown } | null)?.context as
     | { json?: unknown; text?: unknown }
     | null
     | undefined;
   if (context) {
     try {
-      let parsed: unknown = null;
-      if (typeof context.json === "function") {
-        parsed = await (context.json as () => Promise<unknown>)();
-      } else if (typeof context.text === "function") {
-        const text = await (context.text as () => Promise<string>)();
-        parsed = text ? JSON.parse(text) : null;
+      // Read as text first (works for any body, JSON or not) rather than
+      // calling .json() directly — a non-2xx can come from the Edge
+      // Functions platform itself, or from an out-of-date function deploy
+      // that doesn't wrap errors, with a body that isn't our {code,
+      // message} shape. .json() throwing on that discarded the real reason
+      // entirely, falling back to the SDK's generic message below.
+      const text =
+        typeof context.text === "function"
+          ? await (context.text as () => Promise<string>)()
+          : typeof context.json === "function"
+            ? JSON.stringify(await (context.json as () => Promise<unknown>)())
+            : null;
+      if (text) {
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          // Not JSON — fall through, the raw text is used below.
+        }
+        const fromBody = readableBody(parsed);
+        if (fromBody) return fromBody;
+        // Valid response body, but not our {code, message} shape (or not
+        // JSON at all) — still more useful than the SDK's generic message.
+        return new EdgeFunctionError("internal_error", text.slice(0, 200));
       }
-      const fromBody = readableBody(parsed);
-      if (fromBody) return fromBody;
     } catch {
-      // Body wasn't readable JSON — fall through to the generic error below.
+      // Body wasn't readable at all — fall through to the generic error below.
     }
   }
   return error instanceof Error
@@ -151,6 +167,12 @@ async function invoke<T>(
   return data;
 }
 
+export interface AssessmentOutfitMeta {
+  dateWorn: string;
+  occasion: string;
+  rating: number | null;
+}
+
 export const ai = {
   catalogGarment: async (image: string) => {
     try {
@@ -166,7 +188,10 @@ export const ai = {
     invoke<PairingResult>("suggest-pairings", { anchorPieceId }),
   runStyleAssessment: async (input: {
     outfitIds: string[];
+    outfitRatings: Record<string, number>;
     outfitImages: string[];
+    /** Parallel to outfitImages. */
+    outfitMeta: AssessmentOutfitMeta[];
   }) => {
     try {
       return await invoke<AssessmentResult>("style-assessment", input);
@@ -177,9 +202,13 @@ export const ai = {
       throw error;
     }
   },
-  assessmentInputsHash: (outfitIds: string[]) =>
+  assessmentInputsHash: (
+    outfitIds: string[],
+    outfitRatings: Record<string, number>,
+  ) =>
     invoke<{ inputs_hash: string }>("style-assessment", {
       outfitIds,
+      outfitRatings,
       checkOnly: true,
     }),
   generateFit: (occasion: string, anchorPieceId?: string, inspoId?: string) =>
@@ -195,6 +224,12 @@ export const ai = {
   scanItem: (image: string) => invoke<ScanResult>("scan-item", { image }),
   analyzeWardrobeGaps: () =>
     invoke<GapAnalysisResult>("analyze-wardrobe-gaps", {}),
+  /** Pro only; the function refuses free accounts with plan_required. */
+  matchOutfitPieces: (image: string) =>
+    invoke<{ matches: { piece_id: string; confidence: number }[] }>(
+      "match-outfit-pieces",
+      { image },
+    ),
   distillInspiration: (image: string) =>
     invoke<{ vibe: string }>("distill-inspiration", { image }),
 };
