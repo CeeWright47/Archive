@@ -80,21 +80,22 @@ export default function LookbookScreen() {
   // Until the plan loads, treat the account as free: no AI suggestions.
   const [plan, setPlan] = useState<Plan>("free");
 
-  async function load() {
-    try {
-      setError(null);
-      const [storedInspo, storedOutfits, storedPieces] = await Promise.all([
-        inspo.list(),
-        outfits.list(),
-        pieces.list(),
-      ]);
-      setAllInspo(storedInspo);
-      setAllOutfits(storedOutfits);
-      setAllPieces(storedPieces);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t load lookbook.");
-    }
-  }
+  const load = useCallback(
+    () =>
+      Promise.all([inspo.list(), outfits.list(), pieces.list()])
+        .then(([storedInspo, storedOutfits, storedPieces]) => {
+          setAllInspo(storedInspo);
+          setAllOutfits(storedOutfits);
+          setAllPieces(storedPieces);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(
+            err instanceof Error ? err.message : "Couldn’t load lookbook.",
+          );
+        }),
+    [],
+  );
 
   useEffect(() => {
     load().finally(() => setLoading(false));
@@ -106,7 +107,7 @@ export default function LookbookScreen() {
       lookbookSort.get("inspiration"),
       lookbookSort.get("myStyle"),
     ]).then(([inspiration, myStyle]) => setSorts({ inspiration, myStyle }));
-  }, []);
+  }, [load]);
 
   const handleSortChange = useCallback(
     (next: LookbookSort) => {

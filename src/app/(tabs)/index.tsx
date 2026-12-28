@@ -5,9 +5,9 @@ import {
     StyleSheet,
     Text,
     View,
+    type FlatList,
     type LayoutChangeEvent,
 } from "react-native";
-import type { FlatList } from "react-native";
 import Animated, {
     useAnimatedScrollHandler,
     useSharedValue,
@@ -135,20 +135,20 @@ export default function WardrobeScreen() {
   // shown or fully hidden. Snapping back to fully shown whenever the height
   // changes keeps the two in sync; it's a no-op when already fully shown.
   useEffect(() => {
-    headerHeightShared.value = headerHeight;
-    headerTranslateY.value = withTiming(0, {
+    headerHeightShared.set(headerHeight);
+    headerTranslateY.set(withTiming(0, {
       duration: HEADER_SNAP_DURATION_MS,
-    });
+    }));
   }, [headerHeight, headerHeightShared, headerTranslateY]);
 
   const snapHeader = () => {
     "worklet";
-    const max = headerHeightShared.value;
+    const max = headerHeightShared.get();
     if (max <= 0) return;
-    const shouldHide = headerTranslateY.value < -max / 2;
-    headerTranslateY.value = withTiming(shouldHide ? -max : 0, {
+    const shouldHide = headerTranslateY.get() < -max / 2;
+    headerTranslateY.set(withTiming(shouldHide ? -max : 0, {
       duration: HEADER_SNAP_DURATION_MS,
-    });
+    }));
   };
 
   const scrollHandler = useAnimatedScrollHandler({
@@ -160,21 +160,21 @@ export default function WardrobeScreen() {
       );
       if (y <= 0) {
         // At or past the top (including pull-down bounce) — fully shown.
-        headerTranslateY.value = 0;
-        lastScrollY.value = 0;
+        headerTranslateY.set(0);
+        lastScrollY.set(0);
         return;
       }
       if (y >= maxOffset) {
         // Bottom bounce — don't move the header, but keep the baseline
         // current so the next real delta (once the bounce settles) is sane.
-        lastScrollY.value = maxOffset;
+        lastScrollY.set(maxOffset);
         return;
       }
-      const delta = y - lastScrollY.value;
-      lastScrollY.value = y;
-      const max = headerHeightShared.value;
-      const next = headerTranslateY.value - delta;
-      headerTranslateY.value = Math.min(0, Math.max(-max, next));
+      const delta = y - lastScrollY.get();
+      lastScrollY.set(y);
+      const max = headerHeightShared.get();
+      const next = headerTranslateY.get() - delta;
+      headerTranslateY.set(Math.min(0, Math.max(-max, next)));
     },
     onEndDrag: () => {
       snapHeader();
@@ -205,9 +205,9 @@ export default function WardrobeScreen() {
       setSelectedCategory(null);
       setSelectedSubcategory(null);
       setFitFilter(null);
-      headerTranslateY.value = withTiming(0, {
+      headerTranslateY.set(withTiming(0, {
         duration: HEADER_SNAP_DURATION_MS,
-      });
+      }));
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
     });
     return unsubscribe;
@@ -222,9 +222,10 @@ export default function WardrobeScreen() {
     [showWornSorts],
   );
 
-  useEffect(() => {
-    if (!showWornSorts && WORN_SORTS.includes(sort)) setSort("newest");
-  }, [showWornSorts, sort]);
+  // Worn sorts need enough logged outfits; until then fall back to newest
+  // without discarding the saved choice, since outfits load after it does.
+  const activeSort =
+    !showWornSorts && WORN_SORTS.includes(sort) ? "newest" : sort;
 
   const handleSortChange = useCallback((next: WardrobeSort) => {
     setSort(next);
@@ -239,10 +240,6 @@ export default function WardrobeScreen() {
         : (pieceFitsFor(selectedCategory) ?? []),
     [selectedCategory],
   );
-
-  useEffect(() => {
-    if (fitFilter && !fitOptions.includes(fitFilter)) setFitFilter(null);
-  }, [fitOptions, fitFilter]);
 
   // A chip toggle changes the result set (and can change the header's
   // height), so reset scroll alongside the header snap in the effect above.
@@ -416,10 +413,10 @@ export default function WardrobeScreen() {
               piece.subcategory === selectedSubcategory) &&
             (fitFilter === null || piece.fit === fitFilter),
         ),
-        sort,
+        activeSort,
         wearCounts,
       ),
-    [inCategory, selectedSubcategory, fitFilter, sort, wearCounts],
+    [inCategory, selectedSubcategory, fitFilter, activeSort, wearCounts],
   );
 
   const categoryCounts = useMemo(
@@ -449,6 +446,14 @@ export default function WardrobeScreen() {
         category={selectedCategory}
         onCategoryChange={(next) => {
           setSelectedCategory(next);
+          // Drop a fit filter the new category doesn't offer.
+          if (
+            fitFilter &&
+            next !== null &&
+            !(pieceFitsFor(next) ?? []).includes(fitFilter)
+          ) {
+            setFitFilter(null);
+          }
           scrollToTop();
         }}
         subcategory={selectedSubcategory}
@@ -524,7 +529,7 @@ export default function WardrobeScreen() {
       <SortSheet
         visible={sortOpen}
         options={sortOptions}
-        value={sort}
+        value={activeSort}
         onSelect={handleSortChange}
         fitOptions={fitOptions}
         fitValue={fitFilter}

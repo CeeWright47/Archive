@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
@@ -23,9 +23,12 @@ export function UpgradeSheet({
 }) {
   const [selected, setSelected] = useState<PurchasePlan>("annual");
 
-  useEffect(() => {
+  // Start from the default plan each time the sheet opens.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) setSelected("annual");
-  }, [visible]);
+  }
 
   const purchase = () => {
     Alert.alert(

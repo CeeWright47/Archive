@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 
+import { useAnimatedValue } from "@/hooks/useAnimatedValue";
 import { theme } from "@/theme/tokens";
 
 export const STARTUP_TIPS = [
@@ -23,9 +24,9 @@ export function ArchiveLoadingScreen({
   progress?: number | null;
   showTip?: boolean;
 }) {
-  const mastheadOpacity = useRef(new Animated.Value(0)).current;
-  const indeterminate = useRef(new Animated.Value(0)).current;
-  const determinate = useRef(new Animated.Value(progress ?? 0)).current;
+  const mastheadOpacity = useAnimatedValue(0);
+  const indeterminate = useAnimatedValue(0);
+  const determinate = useAnimatedValue(progress ?? 0);
 
   useEffect(() => {
     Animated.timing(mastheadOpacity, {

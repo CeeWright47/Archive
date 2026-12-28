@@ -4,7 +4,8 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-nati
 import { USERNAME_PATTERN, profileStore } from "@/storage/profile";
 import { theme } from "@/theme/tokens";
 
-type Status = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
+type CheckOutcome = "available" | "taken" | "error";
+type Status = "idle" | "checking" | "invalid" | CheckOutcome;
 
 interface UsernameFieldProps {
   value: string;
@@ -40,7 +41,19 @@ export function UsernameField({
   onValidityChange,
   placeholder = "yourname",
 }: UsernameFieldProps) {
-  const [status, setStatus] = useState<Status>("idle");
+  const [check, setCheck] = useState<{
+    value: string;
+    outcome: CheckOutcome;
+  } | null>(null);
+  // A finished check only counts for the exact text it was run on.
+  const status: Status =
+    value === ""
+      ? "idle"
+      : invalidReason(value)
+        ? "invalid"
+        : check?.value === value
+          ? check.outcome
+          : "checking";
   const checkRef = useRef(0);
 
   useEffect(() => {
@@ -49,28 +62,19 @@ export function UsernameField({
   }, [value, status]);
 
   useEffect(() => {
-    if (value === "") {
-      setStatus("idle");
-      return;
-    }
-    const reason = invalidReason(value);
-    if (reason) {
-      setStatus("invalid");
-      return;
-    }
+    if (value === "" || invalidReason(value)) return;
     // The RPC excludes the signed-in user's own row server-side, so this
     // correctly resolves "available" for a value that's already theirs —
     // including one they just saved, with no client-side staleness risk.
-    setStatus("checking");
     const requestId = ++checkRef.current;
     const timer = setTimeout(async () => {
       try {
         const available = await profileStore.checkUsernameAvailable(value);
         if (checkRef.current !== requestId) return;
-        setStatus(available ? "available" : "taken");
+        setCheck({ value, outcome: available ? "available" : "taken" });
       } catch {
         if (checkRef.current !== requestId) return;
-        setStatus("error");
+        setCheck({ value, outcome: "error" });
       }
     }, CHECK_DEBOUNCE_MS);
     return () => clearTimeout(timer);

@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Animated, StyleSheet } from "react-native";
 
+import { useAnimatedValue } from "@/hooks/useAnimatedValue";
 import { useSaveStatus } from "@/hooks/useProfileSave";
 import { theme } from "@/theme/tokens";
 
@@ -10,7 +11,7 @@ const HOLD_MS = 1000;
 // Header-right "Saved" flash; fades in on each successful write and out ~1s later.
 export function SavedIndicator() {
   const { savedAt } = useSaveStatus();
-  const opacity = useRef(new Animated.Value(0)).current;
+  const opacity = useAnimatedValue(0);
 
   useEffect(() => {
     if (savedAt === null) return;

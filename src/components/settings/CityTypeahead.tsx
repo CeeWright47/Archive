@@ -39,9 +39,11 @@ export function CityTypeahead({ value, onChange }: CityTypeaheadProps) {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
 
-  useEffect(() => {
+  const [syncedCity, setSyncedCity] = useState(value.city);
+  if (value.city !== syncedCity) {
+    setSyncedCity(value.city);
     setQuery(value.city ?? "");
-  }, [value.city]);
+  }
 
   useEffect(() => {
     return () => {

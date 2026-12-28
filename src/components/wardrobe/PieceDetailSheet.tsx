@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
     Alert,
     Pressable,
@@ -46,9 +46,12 @@ export function PieceDetailSheet({
 }: PieceDetailSheetProps) {
   const [draft, setDraft] = useState(piece);
 
-  useEffect(() => {
+  // Restart the draft whenever a different (or freshly saved) piece arrives.
+  const [draftSource, setDraftSource] = useState(piece);
+  if (piece !== draftSource) {
+    setDraftSource(piece);
     setDraft(piece);
-  }, [piece]);
+  }
 
   if (!piece || !draft) return null;
   const currentPiece = piece;

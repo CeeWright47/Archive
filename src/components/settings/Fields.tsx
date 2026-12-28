@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
     StyleSheet,
     Text,
@@ -36,9 +36,11 @@ export function NumericField({
 }: NumericFieldProps) {
   const [text, setText] = useState(value === null ? "" : String(value));
 
-  useEffect(() => {
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (!Object.is(value, syncedValue)) {
+    setSyncedValue(value);
     setText(value === null ? "" : String(value));
-  }, [value]);
+  }
 
   function handleBlur() {
     const trimmed = text.trim();

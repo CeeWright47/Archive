@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { ArchiveLoadingScreen } from "@/components/ArchiveLoadingScreen";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import SignInScreen from "@/components/SignInScreen";
+import { useAnimatedValue } from "@/hooks/useAnimatedValue";
 import { storage } from "@/storage";
 import { runMigrations } from "@/storage/migrations";
 import { pieces } from "@/storage/pieces";
@@ -22,6 +23,7 @@ import { theme } from "@/theme/tokens";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const MINIMUM_LOADING_MS = 800;
+const SIGNED_OUT = "signed-out";
 
 interface BootstrapData {
   userId: string;
@@ -36,9 +38,8 @@ function RootNavigator() {
   const [loadingVisible, setLoadingVisible] = useState(true);
   const [progress, setProgress] = useState<number | null>(null);
   const { session, initializing } = useAuth();
-  const loadingOpacity = useRef(new Animated.Value(1)).current;
-  const requestId = useRef(0);
-  const bootstrappedFor = useRef<string | null>(null);
+  const [loadingFor, setLoadingFor] = useState<string | null>(null);
+  const loadingOpacity = useAnimatedValue(1);
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
@@ -50,63 +51,70 @@ function RootNavigator() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!migrationsReady || initializing) return;
-    const userId = session?.user.id ?? "signed-out";
-    if (bootstrappedFor.current === userId) return;
+  // Who to load for; null until we know whether anyone is signed in.
+  const targetUserId =
+    migrationsReady && !initializing
+      ? (session?.user.id ?? SIGNED_OUT)
+      : null;
 
-    const currentRequest = ++requestId.current;
-    const startedAt = Date.now();
+  // Bring the loading screen back in the same render the user changes, so the
+  // previous account's screens never show through.
+  if (targetUserId !== null && targetUserId !== loadingFor) {
+    setLoadingFor(targetUserId);
     setLoadingVisible(true);
-    loadingOpacity.setValue(1);
+    setBootstrap(null);
     setBootstrapError(null);
+    setProgress(targetUserId === SIGNED_OUT ? 1 : 0.35);
+  }
+
+  useEffect(() => {
+    if (targetUserId === null) return;
+
+    let cancelled = false;
+    const startedAt = Date.now();
+    loadingOpacity.setValue(1);
 
     const complete = async () => {
       const remaining = MINIMUM_LOADING_MS - (Date.now() - startedAt);
       if (remaining > 0) {
         await new Promise((resolve) => setTimeout(resolve, remaining));
       }
-      if (requestId.current !== currentRequest) return;
-      bootstrappedFor.current = userId;
+      if (cancelled) return;
       Animated.timing(loadingOpacity, {
         toValue: 0,
         duration: 180,
         useNativeDriver: true,
       }).start();
       setTimeout(() => {
-        if (requestId.current === currentRequest) setLoadingVisible(false);
+        if (!cancelled) setLoadingVisible(false);
       }, 220);
     };
 
-    if (!session) {
-      setProgress(1);
-      setBootstrap(null);
+    if (targetUserId === SIGNED_OUT) {
       void complete();
-      return;
+    } else {
+      Promise.all([profileStore.getUserProfile(), profileStore.getPreferences()])
+        .then(async ([profile, preferences]) => {
+          if (cancelled) return;
+          setProgress(0.7);
+          await pieces.list();
+          if (cancelled) return;
+          setProgress(1);
+          setBootstrap({ userId: targetUserId, profile, preferences });
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          setBootstrapError(
+            error instanceof Error ? error.message : "Couldn’t load Archive.",
+          );
+        })
+        .finally(() => void complete());
     }
 
-    setProgress(0.35);
-    Promise.all([profileStore.getUserProfile(), profileStore.getPreferences()])
-      .then(async ([profile, preferences]) => {
-        if (requestId.current !== currentRequest) return;
-        setProgress(0.7);
-        await pieces.list();
-        if (requestId.current !== currentRequest) return;
-        setProgress(1);
-        setBootstrap({ userId: session.user.id, profile, preferences });
-      })
-      .catch((error) => {
-        if (requestId.current !== currentRequest) return;
-        setBootstrapError(
-          error instanceof Error ? error.message : "Couldn’t load Archive.",
-        );
-      })
-      .finally(() => void complete());
-
     return () => {
-      requestId.current += 1;
+      cancelled = true;
     };
-  }, [initializing, loadingOpacity, migrationsReady, session]);
+  }, [loadingOpacity, targetUserId]);
 
   let content = <View style={styles.blank} />;
 

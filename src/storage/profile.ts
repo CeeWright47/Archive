@@ -217,12 +217,6 @@ function oneOf<T extends string>(
     : null;
 }
 
-function manyOf<T extends string>(value: unknown, options: readonly T[]): T[] {
-  return strArray(value).filter((v): v is T =>
-    (options as readonly string[]).includes(v),
-  );
-}
-
 interface UserProfileRow {
   plan: string | null;
   name: string | null;

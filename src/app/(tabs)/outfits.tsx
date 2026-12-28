@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useNavigation, useRouter, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -35,7 +35,7 @@ export default function OutfitsScreen() {
   const [generating, setGenerating] = useState(false);
   const assigningStyles = useRef(false);
 
-  async function assignMissingStyleLabels(storedFits: Fit[]) {
+  const assignMissingStyleLabels = useCallback(async (storedFits: Fit[]) => {
     if (
       assigningStyles.current ||
       !storedFits.some((fit) => fit.styleProfileName === null)
@@ -65,26 +65,26 @@ export default function OutfitsScreen() {
     } finally {
       assigningStyles.current = false;
     }
-  }
+  }, []);
 
-  async function load() {
-    try {
-      setError(null);
-      const [storedFits, storedPieces] = await Promise.all([
-        fits.list(),
-        pieces.list(),
-      ]);
-      setAllFits(storedFits);
-      setAllPieces(storedPieces);
-      void assignMissingStyleLabels(storedFits);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t load fits.");
-    }
-  }
+  const load = useCallback(
+    () =>
+      Promise.all([fits.list(), pieces.list()])
+        .then(([storedFits, storedPieces]) => {
+          setAllFits(storedFits);
+          setAllPieces(storedPieces);
+          setError(null);
+          void assignMissingStyleLabels(storedFits);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Couldn’t load fits.");
+        }),
+    [assignMissingStyleLabels],
+  );
 
   useEffect(() => {
     load().finally(() => setLoading(false));
-  }, []);
+  }, [load]);
 
   // Re-tapping the Outfits tab while already on it clears the draft occasion
   // text and scrolls back to the top.

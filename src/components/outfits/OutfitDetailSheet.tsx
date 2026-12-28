@@ -1,6 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -56,20 +62,21 @@ export function OutfitDetailSheet({
     new Set(),
   );
   const [suggesting, setSuggesting] = useState(false);
-  const suggestionFor = useRef<string | null>(null);
+  // Bumped to abandon a request whose outfit is no longer on screen.
+  const suggestionRun = useRef(0);
 
-  async function suggestPieces(target: Outfit) {
-    if (!onSuggestPieces) return;
-    suggestionFor.current = target.id;
-    setSuggesting(true);
-    let ids: string[] = [];
+  async function fetchSuggestions(target: Outfit): Promise<string[]> {
+    if (!onSuggestPieces) return [];
     try {
-      ids = await onSuggestPieces(target);
+      return await onSuggestPieces(target);
     } catch (error) {
       // Suggestions are optional; manual tagging carries on regardless.
       console.warn("[outfits] piece suggestions failed", error);
+      return [];
     }
-    if (suggestionFor.current !== target.id) return;
+  }
+
+  function applySuggestions(target: Outfit, ids: string[]) {
     setSuggesting(false);
     if (ids.length === 0) return;
     setDraft((current) => {
@@ -80,20 +87,46 @@ export function OutfitDetailSheet({
     });
   }
 
-  useEffect(() => {
+  async function handleSuggest(target: Outfit) {
+    const run = ++suggestionRun.current;
+    setSuggesting(true);
+    const ids = await fetchSuggestions(target);
+    if (suggestionRun.current === run) applySuggestions(target, ids);
+  }
+
+  // A freshly logged outfit opens in edit mode with nothing tagged yet.
+  const autoSuggest =
+    outfit !== null && startInEditMode && outfit.pieceIds.length === 0;
+
+  // Reset the sheet whenever it is handed a different (or just-saved) outfit.
+  const [shown, setShown] = useState<{
+    outfit: Outfit | null;
+    startInEditMode: boolean;
+  }>({ outfit: null, startInEditMode });
+  if (outfit !== shown.outfit || startInEditMode !== shown.startInEditMode) {
+    setShown({ outfit, startInEditMode });
     setDraft(outfit);
     setEditing(startInEditMode);
     setConfirmingDelete(false);
     setPickingPieces(false);
     setSuggestedIds(new Set());
-    setSuggesting(false);
-    suggestionFor.current = null;
-    // A freshly logged outfit opens in edit mode with nothing tagged yet.
-    if (outfit && startInEditMode && outfit.pieceIds.length === 0) {
-      suggestPieces(outfit);
+    setSuggesting(autoSuggest && onSuggestPieces !== undefined);
+  }
+
+  const fetchAutoSuggestions = useEffectEvent(fetchSuggestions);
+  const applyAutoSuggestions = useEffectEvent(applySuggestions);
+
+  useEffect(() => {
+    if (outfit && autoSuggest) {
+      const run = ++suggestionRun.current;
+      fetchAutoSuggestions(outfit).then((ids) => {
+        if (suggestionRun.current === run) applyAutoSuggestions(outfit, ids);
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outfit, startInEditMode]);
+    return () => {
+      suggestionRun.current += 1;
+    };
+  }, [outfit, startInEditMode, autoSuggest]);
 
   if (!outfit || !draft) return null;
   const currentOutfit = outfit;
@@ -269,7 +302,7 @@ export function OutfitDetailSheet({
                   draft.pieceIds.length === 0 ? (
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => suggestPieces(currentOutfit)}
+                      onPress={() => handleSuggest(currentOutfit)}
                       hitSlop={theme.spacing.xs}
                     >
                       <Text style={styles.link}>Suggest from photo</Text>

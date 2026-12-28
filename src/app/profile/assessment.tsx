@@ -45,8 +45,9 @@ export default function AssessmentScreen() {
     assessment.inputsHash !== currentHash,
   );
 
+  const assessmentId = assessment?.id;
   useEffect(() => {
-    if (!assessment) return;
+    if (assessmentId === undefined) return;
     outfits
       .list()
       .then((stored) =>
@@ -57,7 +58,7 @@ export default function AssessmentScreen() {
       )
       .then((result) => setCurrentHash(result.inputs_hash))
       .catch(() => setCurrentHash(null));
-  }, [assessment?.id]);
+  }, [assessmentId]);
 
   const run = async () => {
     if (assessment && profile.value?.plan === "free") {

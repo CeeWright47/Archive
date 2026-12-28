@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
@@ -40,29 +40,35 @@ export function SliderField({
   // gesture before the value is committed on release.
   const [dragValue, setDragValue] = useState<number | null>(null);
   const [text, setText] = useState(value === null ? "" : String(value));
-  const trackWidthRef = useRef(0);
 
-  useEffect(() => {
-    if (dragValue === null) setText(value === null ? "" : String(value));
-  }, [value, dragValue]);
+  // Refresh the text when the stored value changes or a drag ends.
+  const dragging = dragValue !== null;
+  const [synced, setSynced] = useState({ value, dragging });
+  if (!Object.is(value, synced.value) || dragging !== synced.dragging) {
+    setSynced({ value, dragging });
+    if (!dragging) setText(value === null ? "" : String(value));
+  }
 
   const displayValue = dragValue ?? value ?? min;
   const fraction =
     trackWidth > 0 ? clamp((displayValue - min) / (max - min), 0, 1) : 0;
 
-  function updateFromTouch(x: number) {
-    if (trackWidthRef.current <= 0) return;
-    const fractionAtX = clamp(x / trackWidthRef.current, 0, 1);
+  function valueAt(x: number): number | null {
+    if (trackWidth <= 0) return null;
+    const fractionAtX = clamp(x / trackWidth, 0, 1);
     const raw = min + fractionAtX * (max - min);
-    const snapped = clamp(Math.round(raw / step) * step, min, max);
-    setDragValue(snapped);
+    return clamp(Math.round(raw / step) * step, min, max);
   }
 
-  function commitDrag() {
-    setDragValue((current) => {
-      if (current !== null) onCommit(current);
-      return null;
-    });
+  function updateFromTouch(x: number) {
+    const next = valueAt(x);
+    if (next !== null) setDragValue(next);
+  }
+
+  function commitDrag(x: number) {
+    const next = valueAt(x);
+    setDragValue(null);
+    if (next !== null) onCommit(next);
   }
 
   const pan = Gesture.Pan()
@@ -73,8 +79,8 @@ export function SliderField({
     .onUpdate((event) => {
       runOnJS(updateFromTouch)(event.x);
     })
-    .onFinalize(() => {
-      runOnJS(commitDrag)();
+    .onFinalize((event) => {
+      runOnJS(commitDrag)(event.x);
     });
 
   function handleTextBlur() {
@@ -96,11 +102,7 @@ export function SliderField({
       <GestureDetector gesture={pan}>
         <View
           style={styles.track}
-          onLayout={(event) => {
-            const width = event.nativeEvent.layout.width;
-            trackWidthRef.current = width;
-            setTrackWidth(width);
-          }}
+          onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
         >
           <View style={styles.trackFill} />
           <View

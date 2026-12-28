@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -32,19 +32,25 @@ export default function InsightsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState(false);
 
-  async function load() {
-    try {
-      setError(null);
-      const profileSettings = await settings.getProfileSettings();
-      setClosetGaps(profileSettings.closetGaps);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t load insights.");
-    }
-  }
+  const load = useCallback(
+    () =>
+      settings
+        .getProfileSettings()
+        .then((profileSettings) => {
+          setClosetGaps(profileSettings.closetGaps);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(
+            err instanceof Error ? err.message : "Couldn’t load insights.",
+          );
+        }),
+    [],
+  );
 
   useEffect(() => {
     load().finally(() => setLoading(false));
-  }, []);
+  }, [load]);
 
   // Re-tapping the Insights tab while already on it scrolls back to the top.
   useEffect(() => {

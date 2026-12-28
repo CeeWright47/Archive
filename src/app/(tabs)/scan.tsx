@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Animated, {
     FadeIn,
     FadeOut,
@@ -46,17 +46,20 @@ export default function ScanScreen() {
   const [expandedWantId, setExpandedWantId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function loadWants() {
-    try {
-      setAllWants(await wantsStore.list());
-    } catch {
-      // Keep showing whatever was already loaded.
-    }
-  }
+  const loadWants = useCallback(
+    () =>
+      wantsStore
+        .list()
+        .then(setAllWants)
+        .catch(() => {
+          // Keep showing whatever was already loaded.
+        }),
+    [],
+  );
 
   useEffect(() => {
     loadWants().finally(() => setLoadingWants(false));
-  }, []);
+  }, [loadWants]);
 
   // Re-tapping the Scan tab while already on it clears the last scan result
   // and scrolls back to the top.
