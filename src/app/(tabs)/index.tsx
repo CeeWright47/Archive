@@ -1,3 +1,4 @@
+import type { FlashListRef } from "@shopify/flash-list";
 import { useNavigation, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -5,10 +6,9 @@ import {
     StyleSheet,
     Text,
     View,
-    type FlatList,
     type LayoutChangeEvent,
 } from "react-native";
-import Animated, {
+import {
     useAnimatedScrollHandler,
     useSharedValue,
     withTiming,
@@ -22,6 +22,10 @@ import {
 } from "@/catalog/catalogPieces";
 import { ArchiveLoadingScreen } from "@/components/ArchiveLoadingScreen";
 import { BottomDock } from "@/components/BottomDock";
+import {
+    AnimatedPhotoGrid,
+    PHOTO_GRID_GAP,
+} from "@/components/PhotoGrid";
 import { PhotoSourceSheet } from "@/components/PhotoSourceSheet";
 import { SkeletonGrid } from "@/components/SkeletonGrid";
 import { SortSheet } from "@/components/SortSheet";
@@ -92,7 +96,7 @@ function matchesQuery(piece: Piece, query: string): boolean {
 export default function WardrobeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const listRef = useRef<FlatList<Piece>>(null);
+  const listRef = useRef<FlashListRef<Piece>>(null);
   const [allPieces, setAllPieces] = useState<Piece[]>([]);
   // Until the first fetch resolves, show a skeleton rather than "No pieces yet".
   const [piecesLoaded, setPiecesLoaded] = useState(false);
@@ -474,12 +478,10 @@ export default function WardrobeScreen() {
         onLayout={handleHeaderLayout}
       />
 
-      <Animated.FlatList
+      <AnimatedPhotoGrid
         ref={listRef}
         data={filteredPieces}
         keyExtractor={(piece) => piece.id}
-        numColumns={2}
-        columnWrapperStyle={styles.column}
         contentContainerStyle={[
           styles.grid,
           // The header overlays the grid, so the first row starts below it.
@@ -494,9 +496,7 @@ export default function WardrobeScreen() {
         renderItem={({ item }) => (
           <PieceCard
             piece={item}
-            showSubcategory={selectedCategory !== null}
             onPress={() => setActionsPieceId(item.id)}
-            onActionsPress={() => setActionsPieceId(item.id)}
           />
         )}
         ListEmptyComponent={
@@ -589,20 +589,14 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   grid: {
-    paddingHorizontal: theme.spacing.md,
-    gap: theme.spacing.md,
-    flexGrow: 1,
-  },
-  column: {
-    gap: theme.spacing.md,
+    paddingHorizontal: PHOTO_GRID_GAP / 2,
   },
   // The list's content container already provides the grid's padding.
   skeleton: {
     paddingHorizontal: 0,
-    paddingTop: 0,
   },
   empty: {
-    flex: 1,
+    paddingTop: theme.spacing.xxl,
     alignItems: "center",
     justifyContent: "center",
     gap: theme.spacing.xxs,

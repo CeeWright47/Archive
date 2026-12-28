@@ -1,10 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+import type { FlashListRef } from "@shopify/flash-list";
 import { useNavigation, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Alert,
-    FlatList,
     Pressable,
     RefreshControl,
     StyleSheet,
@@ -20,6 +19,11 @@ import { InspoActionSheet } from "@/components/lookbook/InspoActionSheet";
 import { InspoDetailSheet } from "@/components/lookbook/InspoDetailSheet";
 import { OutfitCard } from "@/components/outfits/OutfitCard";
 import { OutfitDetailSheet } from "@/components/outfits/OutfitDetailSheet";
+import {
+    PHOTO_GRID_GAP,
+    PhotoGrid,
+    PhotoTile,
+} from "@/components/PhotoGrid";
 import { PhotoSourceSheet } from "@/components/PhotoSourceSheet";
 import { SkeletonGrid } from "@/components/SkeletonGrid";
 import { SortSheet } from "@/components/SortSheet";
@@ -50,8 +54,8 @@ type LookbookTab = "inspiration" | "myStyle";
 export default function LookbookScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const inspoListRef = useRef<FlatList<InspoImage>>(null);
-  const myStyleListRef = useRef<FlatList<Outfit>>(null);
+  const inspoListRef = useRef<FlashListRef<InspoImage>>(null);
+  const myStyleListRef = useRef<FlashListRef<Outfit>>(null);
   const [activeTab, setActiveTab] = useState<LookbookTab>("inspiration");
   const [sorts, setSorts] = useState<Record<LookbookTab, LookbookSort>>({
     inspiration: "newest",
@@ -313,10 +317,7 @@ export default function LookbookScreen() {
   if (loading) {
     return (
       <View style={styles.container}>
-        <SkeletonGrid
-          textLines={activeTab === "inspiration" ? 0 : 2}
-          style={styles.skeleton}
-        />
+        <SkeletonGrid style={styles.grid} />
       </View>
     );
   }
@@ -378,14 +379,12 @@ export default function LookbookScreen() {
 
       {activeTab === "inspiration" ? (
         <>
-          <FlatList
+          <PhotoGrid
             ref={inspoListRef}
             data={sortedInspo}
             keyExtractor={(entry) => entry.id}
-            numColumns={2}
-            columnWrapperStyle={styles.column}
             contentContainerStyle={[
-              styles.content,
+              styles.grid,
               { paddingBottom: dockHeight },
             ]}
             refreshControl={
@@ -403,7 +402,9 @@ export default function LookbookScreen() {
               />
             )}
             ListEmptyComponent={
-              <Text style={styles.emptyBody}>No inspiration images yet.</Text>
+              <View style={styles.empty}>
+                <Text style={styles.emptyBody}>No inspiration images yet.</Text>
+              </View>
             }
           />
           <BottomDock
@@ -435,14 +436,12 @@ export default function LookbookScreen() {
           <Text style={styles.subtitle}>
             A photographic record of what you’ve actually worn.
           </Text>
-          <FlatList
+          <PhotoGrid
             ref={myStyleListRef}
             data={sortedOutfits}
             keyExtractor={(outfit) => outfit.id}
-            numColumns={2}
-            columnWrapperStyle={styles.column}
             contentContainerStyle={[
-              styles.content,
+              styles.grid,
               { paddingBottom: dockHeight },
             ]}
             refreshControl={
@@ -535,44 +534,14 @@ function InspoCard({
   onPress: () => void;
   onActionsPress: () => void;
 }) {
-  const source = imageSourceForInspo(entry, "thumb");
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="View inspiration photo"
+    <PhotoTile
+      id={entry.id}
+      source={imageSourceForInspo(entry, "thumb")}
+      accessibilityLabel={entry.vibe || "Inspiration photo"}
       onPress={onPress}
-      style={styles.inspoCard}
-    >
-      <View style={styles.inspoImageWrapper}>
-        {source ? (
-          <Image
-            source={source}
-            style={styles.inspoImage}
-            contentFit="cover"
-          />
-        ) : (
-          <View style={[styles.inspoImage, styles.inspoImageFallback]} />
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="More actions for this inspiration photo"
-          onPress={onActionsPress}
-          hitSlop={4}
-          style={styles.inspoActionsButton}
-        >
-          <Ionicons
-            name="ellipsis-horizontal"
-            size={18}
-            color={theme.colors.text}
-          />
-        </Pressable>
-      </View>
-      {entry.vibe.length > 0 && (
-        <Text style={styles.inspoVibe} numberOfLines={3}>
-          {entry.vibe}
-        </Text>
-      )}
-    </Pressable>
+      onLongPress={onActionsPress}
+    />
   );
 }
 
@@ -628,16 +597,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingBottom: theme.spacing.xs,
   },
-  content: {
-    padding: theme.spacing.md,
-    gap: theme.spacing.md,
-    flexGrow: 1,
-  },
-  skeleton: {
-    paddingTop: theme.spacing.md,
-  },
-  column: {
-    gap: theme.spacing.md,
+  grid: {
+    paddingHorizontal: PHOTO_GRID_GAP / 2,
+    paddingTop: PHOTO_GRID_GAP,
   },
   center: {
     flex: 1,
@@ -646,7 +608,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   empty: {
-    flex: 1,
+    paddingTop: theme.spacing.xxl,
     alignItems: "center",
     justifyContent: "center",
     gap: theme.spacing.xxs,
@@ -664,38 +626,5 @@ const styles = StyleSheet.create({
     lineHeight: theme.typography.body.lineHeight,
     color: theme.colors.textMuted,
     textAlign: "center",
-  },
-  inspoCard: {
-    width: "47%",
-    gap: theme.spacing.xxs,
-  },
-  inspoImageWrapper: {
-    borderRadius: theme.radii.md,
-    overflow: "hidden",
-    backgroundColor: theme.colors.backgroundElevated,
-  },
-  inspoActionsButton: {
-    position: "absolute",
-    top: theme.spacing.xs,
-    right: theme.spacing.xs,
-    width: 36,
-    height: 36,
-    borderRadius: theme.radii.pill,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-  },
-  inspoImage: {
-    width: "100%",
-    aspectRatio: 3 / 4,
-  },
-  inspoImageFallback: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-  },
-  inspoVibe: {
-    fontSize: theme.typography.caption1.fontSize,
-    lineHeight: theme.typography.caption1.lineHeight,
-    color: theme.colors.textMuted,
   },
 });
