@@ -9,12 +9,14 @@ interface InspoActionSheetProps {
   entry: InspoImage | null;
   onClose: () => void;
   onGenerateFit: (entry: InspoImage) => void;
+  onRemove: (entry: InspoImage) => void;
 }
 
 export function InspoActionSheet({
   entry,
   onClose,
   onGenerateFit,
+  onRemove,
 }: InspoActionSheetProps) {
   if (!entry) return null;
   const source = imageSourceForInspo(entry, "thumb");
@@ -44,6 +46,20 @@ export function InspoActionSheet({
         <Text style={styles.rowDescription}>
           Builds an outfit from your closet to resemble this photo, using
           matching or similar pieces.
+        </Text>
+      </Pressable>
+      <View style={styles.divider} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Remove from inspiration"
+        onPress={() => onRemove(entry)}
+        style={styles.row}
+      >
+        <Text style={[styles.rowTitle, styles.rowTitleDestructive]}>
+          Remove from inspiration
+        </Text>
+        <Text style={styles.rowDescription}>
+          Delete this photo permanently.
         </Text>
       </Pressable>
     </BottomSheet>
@@ -97,6 +113,9 @@ const styles = StyleSheet.create({
     fontWeight: theme.typography.headline.fontWeight,
     color: theme.colors.text,
     textAlign: "left",
+  },
+  rowTitleDestructive: {
+    color: theme.colors.danger,
   },
   rowDescription: {
     fontSize: theme.typography.footnote.fontSize,

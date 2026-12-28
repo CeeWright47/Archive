@@ -171,4 +171,36 @@ export const inspo = {
       .eq("id", id);
     if (error) throw error;
   },
+
+  async remove(id: string): Promise<void> {
+    const { data: row, error: readError } = await supabase
+      .from("inspo")
+      .select("image_path")
+      .eq("id", id)
+      .maybeSingle();
+    if (readError) throw readError;
+
+    // No row means it was already deleted, e.g. on another device.
+    if (row) {
+      const { data: deleted, error } = await supabase
+        .from("inspo")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      if (error) throw error;
+      // A delete blocked by row-level security reports success with no rows.
+      if (deleted.length === 0) {
+        throw new Error("The database didn’t allow this photo to be deleted.");
+      }
+    }
+
+    images.delete(id);
+    if (row?.image_path) {
+      photoStore
+        .remove([row.image_path])
+        .catch((removeError) =>
+          console.warn("[inspo] couldn't remove photo", removeError),
+        );
+    }
+  },
 };

@@ -151,6 +151,30 @@ export default function LookbookScreen() {
     }
   }
 
+  async function handleDeleteInspo(id: string) {
+    try {
+      await inspo.remove(id);
+      setAllInspo((current) => current.filter((entry) => entry.id !== id));
+      setInspoActionsId(null);
+    } catch (error) {
+      Alert.alert(
+        "Couldn’t remove photo",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  function confirmRemoveInspo(entry: InspoImage) {
+    Alert.alert("Remove this inspiration photo?", "This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => handleDeleteInspo(entry.id),
+      },
+    ]);
+  }
+
   async function handleAddInspiration() {
     setAddingInspo(true);
     try {
@@ -403,6 +427,7 @@ export default function LookbookScreen() {
               setInspoActionsId(null);
               handleGenerateFromInspo(entry);
             }}
+            onRemove={confirmRemoveInspo}
           />
         </>
       ) : (
