@@ -53,17 +53,20 @@ export function FilterChip({
   count,
   active,
   onPress,
+  onLongPress,
 }: {
   label: string;
   count?: number;
   active: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={[styles.chip, active && styles.chipActive]}
     >
       <Text

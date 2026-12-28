@@ -39,6 +39,8 @@ export interface ScanResult {
   pairs_with: string[];
   item: string;
   price: string | null;
+  /** Absent until the updated scan-item function is deployed. */
+  category?: string | null;
 }
 
 export interface GapResultItem {

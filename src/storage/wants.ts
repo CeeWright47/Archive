@@ -1,8 +1,10 @@
 import { supabase } from "@/lib/supabase";
 
 import { images } from "./images";
+import { PIECE_CATEGORIES, type PieceCategory } from "./pieces";
 
-// A wishlist item — something the user wants to buy, scored against their existing wardrobe.
+// A "buy later" item. Scanned ones are scored against the existing wardrobe;
+// ones added by hand have a score of 0.
 export interface Want {
   id: string;
   item: string;
@@ -11,7 +13,17 @@ export interface Want {
   score: number;
   owned: boolean;
   added: number;
+  category: PieceCategory | null;
+  /** Where it's from. */
+  store: string;
+  link: string;
 }
+
+/** The fields the user can fill in or change. */
+export type WantDetails = Pick<
+  Want,
+  "item" | "category" | "store" | "price" | "link"
+>;
 
 interface WantRow {
   id: string;
@@ -22,6 +34,28 @@ interface WantRow {
   image: string | null;
   owned: boolean;
   added: number | string;
+  category: string | null;
+  store: string | null;
+  link: string | null;
+}
+
+/** Matches loosely ("shoes" is "Shoes"); anything unrecognised is null. */
+export function toWantCategory(value: unknown): PieceCategory | null {
+  if (typeof value !== "string") return null;
+  const wanted = value.trim().toLowerCase();
+  return (
+    PIECE_CATEGORIES.find((category) => category.toLowerCase() === wanted) ??
+    null
+  );
+}
+
+/** The link as an openable web address, or null if it isn't one. */
+export function wantLinkUrl(link: string): string | null {
+  const trimmed = link.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  // Pasted without the scheme, e.g. "store.com/item". Other schemes are refused.
+  return /^[^/:]+\.[^/:]+(\/|$)/.test(trimmed) ? `https://${trimmed}` : null;
 }
 
 function mapRowToWant(row: WantRow): Want {
@@ -33,6 +67,9 @@ function mapRowToWant(row: WantRow): Want {
     score: row.score ?? 0,
     owned: row.owned,
     added: Number(row.added),
+    category: toWantCategory(row.category),
+    store: row.store ?? "",
+    link: row.link ?? "",
   };
 }
 
@@ -84,9 +121,29 @@ export const wants = {
       image: imageBase64,
       owned: want.owned,
       added: want.added,
+      category: want.category,
+      store: want.store,
+      link: want.link,
     });
     if (error) throw error;
     images.saveFromBase64(want.id, imageBase64);
+  },
+
+  async update(id: string, details: WantDetails): Promise<void> {
+    // Selecting the row back catches an update that matched nothing.
+    const { data, error } = await supabase
+      .from("wants")
+      .update({
+        item: details.item,
+        category: details.category,
+        store: details.store,
+        price: details.price,
+        link: details.link,
+      })
+      .eq("id", id)
+      .select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("That item couldn’t be updated.");
   },
 
   async setOwned(id: string, owned: boolean): Promise<void> {

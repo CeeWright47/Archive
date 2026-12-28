@@ -1,7 +1,11 @@
 import { Image } from "expo-image";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
+import {
+    PhotoGroups,
+    type PhotoGroupsProps,
+} from "@/components/lookbook/PhotoGroups";
 import { StarRating } from "@/components/StarRating";
 import { imageSourceForInspo, type InspoImage } from "@/storage/inspo";
 import { theme } from "@/theme/tokens";
@@ -10,6 +14,7 @@ interface InspoDetailSheetProps {
   entry: InspoImage | null;
   onClose: () => void;
   onRate: (id: string, rating: number | null) => void;
+  groupProps: PhotoGroupsProps;
 }
 
 // Full, uncropped view of an inspiration photo — the grid thumbnail crops to
@@ -18,13 +23,17 @@ export function InspoDetailSheet({
   entry,
   onClose,
   onRate,
+  groupProps,
 }: InspoDetailSheetProps) {
   if (!entry) return null;
   const source = imageSourceForInspo(entry, "full");
 
   return (
     <BottomSheet onClose={onClose}>
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.imageWrapper}>
           {source ? (
             <Image source={source} style={styles.image} contentFit="contain" />
@@ -36,10 +45,14 @@ export function InspoDetailSheet({
           value={entry.rating}
           onChange={(rating) => onRate(entry.id, rating)}
         />
+        {/* The chips scroll edge to edge, past the sheet's padding. */}
+        <View style={styles.groups}>
+          <PhotoGroups {...groupProps} />
+        </View>
         {entry.vibe.length > 0 && (
           <Text style={styles.vibe}>{entry.vibe}</Text>
         )}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }
@@ -52,7 +65,7 @@ const styles = StyleSheet.create({
   },
   imageWrapper: {
     width: "100%",
-    height: 480,
+    height: 420,
     borderRadius: theme.radii.lg,
     overflow: "hidden",
     backgroundColor: theme.colors.background,
@@ -63,6 +76,9 @@ const styles = StyleSheet.create({
   },
   imageFallback: {
     backgroundColor: theme.colors.background,
+  },
+  groups: {
+    marginHorizontal: -theme.spacing.md,
   },
   vibe: {
     fontSize: theme.typography.body.fontSize,

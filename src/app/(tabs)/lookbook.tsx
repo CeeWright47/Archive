@@ -15,6 +15,7 @@ import { ai } from "@/ai";
 import { prepareAiImage } from "@/ai/image";
 import { ArchiveLoadingScreen } from "@/components/ArchiveLoadingScreen";
 import { BottomDock } from "@/components/BottomDock";
+import { GroupChips } from "@/components/lookbook/GroupChips";
 import { InspoActionSheet } from "@/components/lookbook/InspoActionSheet";
 import { InspoDetailSheet } from "@/components/lookbook/InspoDetailSheet";
 import { OutfitCard } from "@/components/outfits/OutfitCard";
@@ -27,11 +28,17 @@ import {
 import { PhotoSourceSheet } from "@/components/PhotoSourceSheet";
 import { SkeletonGrid } from "@/components/SkeletonGrid";
 import { SortSheet } from "@/components/SortSheet";
+import { errorMessage } from "@/lib/errorMessage";
 import { pickImage, type PickedImage } from "@/media/pickImage";
 import { todayString } from "@/storage/dates";
 import { fits, type Fit } from "@/storage/fits";
 import { images } from "@/storage/images";
 import { imageSourceForInspo, inspo, type InspoImage } from "@/storage/inspo";
+import {
+    inspoGroups,
+    type InspoGroup,
+    type InspoMemberships,
+} from "@/storage/inspoGroups";
 import {
     LOOKBOOK_SORT_OPTIONS,
     lookbookSort,
@@ -75,6 +82,11 @@ export default function LookbookScreen() {
     null,
   );
 
+  const [groups, setGroups] = useState<InspoGroup[]>([]);
+  const [memberships, setMemberships] = useState<InspoMemberships>({});
+  // null shows every photo.
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+
   const [allOutfits, setAllOutfits] = useState<Outfit[]>([]);
   const [allPieces, setAllPieces] = useState<Piece[]>([]);
   const [selectedOutfitId, setSelectedOutfitId] = useState<string | null>(null);
@@ -101,7 +113,21 @@ export default function LookbookScreen() {
     [],
   );
 
+  // Loaded apart from the photos, so a problem here never hides them.
+  const loadGroups = useCallback(
+    () =>
+      inspoGroups
+        .list()
+        .then((data) => {
+          setGroups(data.groups);
+          setMemberships(data.memberships);
+        })
+        .catch((err) => console.warn("[inspo] couldn't load groups", err)),
+    [],
+  );
+
   useEffect(() => {
+    loadGroups();
     load().finally(() => setLoading(false));
     profileStore
       .getUserProfile()
@@ -111,7 +137,7 @@ export default function LookbookScreen() {
       lookbookSort.get("inspiration"),
       lookbookSort.get("myStyle"),
     ]).then(([inspiration, myStyle]) => setSorts({ inspiration, myStyle }));
-  }, [load]);
+  }, [load, loadGroups]);
 
   const handleSortChange = useCallback(
     (next: LookbookSort) => {
@@ -127,6 +153,7 @@ export default function LookbookScreen() {
     const unsubscribe = navigation.addListener("tabPress" as never, () => {
       if (!navigation.isFocused()) return;
       setActiveTab("inspiration");
+      setSelectedGroupId(null);
       inspoListRef.current?.scrollToOffset({ offset: 0, animated: true });
       myStyleListRef.current?.scrollToOffset({ offset: 0, animated: true });
     });
@@ -135,7 +162,7 @@ export default function LookbookScreen() {
 
   async function handleRefresh() {
     setRefreshing(true);
-    await load();
+    await Promise.all([load(), loadGroups()]);
     setRefreshing(false);
   }
 
@@ -179,6 +206,70 @@ export default function LookbookScreen() {
     ]);
   }
 
+  async function setPhotoGroups(inspoId: string, groupIds: string[]) {
+    const previous = memberships[inspoId] ?? [];
+    setMemberships((current) => ({ ...current, [inspoId]: groupIds }));
+    try {
+      await inspoGroups.setPhotoGroups(inspoId, groupIds);
+    } catch (error) {
+      setMemberships((current) => ({ ...current, [inspoId]: previous }));
+      Alert.alert("Couldn’t update groups", errorMessage(error));
+    }
+  }
+
+  async function createGroup(name: string) {
+    const group = await inspoGroups.create(name);
+    setGroups((current) => [...current, group]);
+    return group;
+  }
+
+  function photoGroupProps(inspoId: string) {
+    const groupIds = memberships[inspoId] ?? [];
+    return {
+      groups,
+      selectedIds: groupIds,
+      onToggle: (groupId: string) =>
+        setPhotoGroups(
+          inspoId,
+          groupIds.includes(groupId)
+            ? groupIds.filter((id) => id !== groupId)
+            : [...groupIds, groupId],
+        ),
+      // A group made from a photo starts with that photo in it.
+      onCreate: async (name: string) => {
+        const group = await createGroup(name);
+        await setPhotoGroups(inspoId, [...groupIds, group.id]);
+      },
+    };
+  }
+
+  function confirmRemoveGroup(group: InspoGroup) {
+    Alert.alert(
+      `Delete “${group.name}”?`,
+      "Its photos stay in your inspiration.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete group",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await inspoGroups.remove(group.id);
+              setGroups((current) =>
+                current.filter((entry) => entry.id !== group.id),
+              );
+              setSelectedGroupId((current) =>
+                current === group.id ? null : current,
+              );
+            } catch (error) {
+              Alert.alert("Couldn’t delete group", errorMessage(error));
+            }
+          },
+        },
+      ],
+    );
+  }
+
   async function handleAddInspiration() {
     setAddingInspo(true);
     try {
@@ -192,6 +283,12 @@ export default function LookbookScreen() {
         added.push(await inspo.add(asset.uri, result.vibe, image));
       }
       setAllInspo((current) => [...added, ...current]);
+      // Photos added while looking at a group belong to it.
+      if (selectedGroupId) {
+        for (const entry of added) {
+          await setPhotoGroups(entry.id, [selectedGroupId]);
+        }
+      }
     } catch (error) {
       Alert.alert(
         "Couldn’t add inspiration",
@@ -332,7 +429,18 @@ export default function LookbookScreen() {
 
   if (generatingFitFor) return <ArchiveLoadingScreen showTip={false} />;
 
-  const sortedInspo = sortLookbook(allInspo, sorts.inspiration);
+  const groupCounts = new Map<string, number>();
+  for (const entry of allInspo) {
+    for (const groupId of memberships[entry.id] ?? []) {
+      groupCounts.set(groupId, (groupCounts.get(groupId) ?? 0) + 1);
+    }
+  }
+  const shownInspo = selectedGroupId
+    ? allInspo.filter((entry) =>
+        memberships[entry.id]?.includes(selectedGroupId),
+      )
+    : allInspo;
+  const sortedInspo = sortLookbook(shownInspo, sorts.inspiration);
   const sortedOutfits = sortLookbook(allOutfits, sorts.myStyle);
   const selectedOutfit =
     allOutfits.find((outfit) => outfit.id === selectedOutfitId) ?? null;
@@ -379,6 +487,22 @@ export default function LookbookScreen() {
 
       {activeTab === "inspiration" ? (
         <>
+          <GroupChips
+            groups={groups}
+            counts={groupCounts}
+            all={{
+              count: allInspo.length,
+              active: selectedGroupId === null,
+              onPress: () => setSelectedGroupId(null),
+            }}
+            isActive={(groupId) => groupId === selectedGroupId}
+            onPressGroup={setSelectedGroupId}
+            onLongPressGroup={confirmRemoveGroup}
+            onCreate={async (name) => {
+              const group = await createGroup(name);
+              setSelectedGroupId(group.id);
+            }}
+          />
           <PhotoGrid
             ref={inspoListRef}
             data={sortedInspo}
@@ -403,7 +527,11 @@ export default function LookbookScreen() {
             )}
             ListEmptyComponent={
               <View style={styles.empty}>
-                <Text style={styles.emptyBody}>No inspiration images yet.</Text>
+                <Text style={styles.emptyBody}>
+                  {selectedGroupId
+                    ? "Nothing in this group yet. Hold a photo under All to add it, or add new ones here."
+                    : "No inspiration images yet."}
+                </Text>
               </View>
             }
           />
@@ -420,6 +548,7 @@ export default function LookbookScreen() {
             entry={expandedInspo}
             onClose={() => setExpandedInspoId(null)}
             onRate={handleRateInspo}
+            groupProps={photoGroupProps(expandedInspo?.id ?? "")}
           />
           <InspoActionSheet
             entry={inspoActionsEntry}
@@ -429,6 +558,7 @@ export default function LookbookScreen() {
               handleGenerateFromInspo(entry);
             }}
             onRemove={confirmRemoveInspo}
+            groupProps={photoGroupProps(inspoActionsEntry?.id ?? "")}
           />
         </>
       ) : (

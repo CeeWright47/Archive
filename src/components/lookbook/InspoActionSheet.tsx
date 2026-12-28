@@ -2,6 +2,10 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
+import {
+    PhotoGroups,
+    type PhotoGroupsProps,
+} from "@/components/lookbook/PhotoGroups";
 import { imageSourceForInspo, type InspoImage } from "@/storage/inspo";
 import { theme } from "@/theme/tokens";
 
@@ -10,6 +14,7 @@ interface InspoActionSheetProps {
   onClose: () => void;
   onGenerateFit: (entry: InspoImage) => void;
   onRemove: (entry: InspoImage) => void;
+  groupProps: PhotoGroupsProps;
 }
 
 export function InspoActionSheet({
@@ -17,6 +22,7 @@ export function InspoActionSheet({
   onClose,
   onGenerateFit,
   onRemove,
+  groupProps,
 }: InspoActionSheetProps) {
   if (!entry) return null;
   const source = imageSourceForInspo(entry, "thumb");
@@ -35,6 +41,8 @@ export function InspoActionSheet({
           {entry.vibe.length > 0 ? entry.vibe : "Inspiration photo"}
         </Text>
       </View>
+      <View style={styles.divider} />
+      <PhotoGroups {...groupProps} />
       <View style={styles.divider} />
       <Pressable
         accessibilityRole="button"
