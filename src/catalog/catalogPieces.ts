@@ -14,7 +14,7 @@ export const FREE_PIECE_LIMIT = 50;
 export const FREE_PIECE_WARNING_AT = 35;
 
 const DEFAULT_CATEGORY: PieceCategory = PIECE_CATEGORIES[0];
-const AI_CATEGORY_MAP: Record<string, PieceCategory> = {
+export const AI_CATEGORY_MAP: Record<string, PieceCategory> = {
   top: "Tops",
   bottom: "Bottoms",
   shoes: "Shoes",

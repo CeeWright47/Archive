@@ -13,6 +13,7 @@ import {
 
 import { ai } from "@/ai";
 import { prepareAiImage } from "@/ai/image";
+import { moveWantToWardrobe } from "@/catalog/moveWantToWardrobe";
 import { BottomDock } from "@/components/BottomDock";
 import { PageTitle } from "@/components/PageTitle";
 import { PHOTO_GRID_GAP, PhotoGrid } from "@/components/PhotoGrid";
@@ -139,18 +140,24 @@ export default function ScanScreen() {
     setOpenWantId(null);
   }
 
-  async function handleToggleOwned(want: Want) {
+  async function handleUnmarkBought(want: Want) {
     const setOwned = (owned: boolean) =>
       setAllWants((current) =>
         current.map((w) => (w.id === want.id ? { ...w, owned } : w)),
       );
-    setOwned(!want.owned);
+    setOwned(false);
     try {
-      await wantsStore.setOwned(want.id, !want.owned);
+      await wantsStore.setOwned(want.id, false);
     } catch (error) {
-      setOwned(want.owned);
+      setOwned(true);
       Alert.alert("Couldn’t update item", errorMessage(error));
     }
+  }
+
+  async function handleMoveToWardrobe(want: Want, details: WantDetails) {
+    await moveWantToWardrobe(want, details);
+    setOpenWantId(null);
+    setAllWants((current) => current.filter((w) => w.id !== want.id));
   }
 
   async function handleRemove(id: string) {
@@ -211,9 +218,11 @@ export default function ScanScreen() {
               <View style={styles.sectionHeader}>
                 <View style={styles.sectionHeading}>
                   <Text style={styles.sectionTitle}>Buy later</Text>
-                  <Text style={styles.sectionCount}>
-                    {boughtCount}/{allWants.length} bought
-                  </Text>
+                  {boughtCount > 0 ? (
+                    <Text style={styles.sectionCount}>
+                      {boughtCount} bought
+                    </Text>
+                  ) : null}
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -302,7 +311,10 @@ export default function ScanScreen() {
           want={openWant}
           onClose={() => setOpenWantId(null)}
           onSave={(details) => handleUpdate(openWant.id, details)}
-          onToggleOwned={() => handleToggleOwned(openWant)}
+          onUnmarkBought={() => handleUnmarkBought(openWant)}
+          onMoveToWardrobe={(details) =>
+            handleMoveToWardrobe(openWant, details)
+          }
           onRemove={() => handleRemove(openWant.id)}
         />
       ) : null}

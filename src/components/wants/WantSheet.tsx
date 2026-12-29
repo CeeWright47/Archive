@@ -17,7 +17,8 @@ interface WantSheetProps {
   want?: Want;
   onClose: () => void;
   onSave: (details: WantDetails) => Promise<void>;
-  onToggleOwned?: () => void;
+  onUnmarkBought?: () => void;
+  onMoveToWardrobe?: (details: WantDetails) => Promise<void>;
   onRemove?: () => void;
 }
 
@@ -27,10 +28,12 @@ export function WantSheet({
   want,
   onClose,
   onSave,
-  onToggleOwned,
+  onUnmarkBought,
+  onMoveToWardrobe,
   onRemove,
 }: WantSheetProps) {
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [details, setDetails] = useState<WantDetails>(() => ({
     item: want?.item ?? "",
     category: want?.category ?? null,
@@ -45,8 +48,47 @@ export function WantSheet({
       await onSave({ ...details, item: details.item.trim() || "Saved item" });
     } catch (error) {
       setSaving(false);
-      Alert.alert("Couldn’t save item", errorMessage(error));
+      Alert.alert("Couldn’t save item", errorMessage(error), [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard changes", style: "destructive", onPress: onClose },
+      ]);
     }
+  }
+
+  // Closing a saved item keeps what was changed, so picking a category and
+  // swiping on isn't lost. Closing while adding one still cancels.
+  function handleClose() {
+    if (saving || moving) return;
+    const changed =
+      want &&
+      (details.item !== want.item ||
+        details.category !== want.category ||
+        details.store !== want.store ||
+        details.price !== want.price ||
+        details.link !== want.link);
+    if (changed) handleSave();
+    else onClose();
+  }
+
+  async function move() {
+    setMoving(true);
+    try {
+      await onMoveToWardrobe?.(details);
+    } catch (error) {
+      setMoving(false);
+      Alert.alert("Couldn’t move to wardrobe", errorMessage(error));
+    }
+  }
+
+  function handleBought() {
+    Alert.alert(
+      "Move to wardrobe?",
+      "It will be added to your wardrobe and leave Buy later.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Move", onPress: move },
+      ],
+    );
   }
 
   function handleRemove() {
@@ -57,7 +99,7 @@ export function WantSheet({
   }
 
   return (
-    <BottomSheet onClose={onClose}>
+    <BottomSheet onClose={handleClose}>
       <Text style={styles.heading}>
         {want ? "Buy later" : "Add to Buy later"}
       </Text>
@@ -80,22 +122,44 @@ export function WantSheet({
           </View>
         ) : null}
         <WantForm value={details} onChange={setDetails} />
-        <WantButton
-          label={saving ? "Saving…" : "Save"}
-          primary
-          disabled={saving}
-          onPress={handleSave}
-        />
         {want ? (
           <>
             <WantButton
-              label={want.owned ? "Mark as not bought" : "Mark as bought"}
-              onPress={() => onToggleOwned?.()}
+              label={
+                moving
+                  ? "Moving to wardrobe…"
+                  : want.owned
+                    ? "Move to wardrobe"
+                    : "Mark as bought"
+              }
+              disabled={saving || moving}
+              onPress={handleBought}
             />
-            <WantButton label="Remove" destructive onPress={handleRemove} />
+            {want.owned ? (
+              <WantButton
+                label="Mark as not bought"
+                disabled={moving}
+                onPress={() => onUnmarkBought?.()}
+              />
+            ) : null}
+            <WantButton
+              label="Remove"
+              destructive
+              disabled={moving}
+              onPress={handleRemove}
+            />
           </>
         ) : null}
       </ScrollView>
+      {/* Outside the scroll view so it never starts off screen. */}
+      <View style={styles.footer}>
+        <WantButton
+          label={saving ? "Saving…" : "Save"}
+          primary
+          disabled={saving || moving}
+          onPress={handleSave}
+        />
+      </View>
     </BottomSheet>
   );
 }
@@ -105,6 +169,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingBottom: theme.spacing.md,
     gap: theme.spacing.sm,
+  },
+  footer: {
+    paddingHorizontal: theme.spacing.md,
+    paddingTop: theme.spacing.sm,
   },
   heading: {
     paddingHorizontal: theme.spacing.md,

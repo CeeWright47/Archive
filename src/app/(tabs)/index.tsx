@@ -1,5 +1,5 @@
 import type { FlashListRef } from "@shopify/flash-list";
-import { useNavigation, useRouter, type Href } from "expo-router";
+import { type Href, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Alert,
@@ -188,11 +188,20 @@ export default function WardrobeScreen() {
     },
   });
 
+  // Reloaded on each visit: bought items are added from the Scan tab.
+  useFocusEffect(
+    useCallback(() => {
+      pieces
+        .list()
+        .then(setAllPieces)
+        .catch(() => {
+          // Keep showing whatever was already loaded.
+        })
+        .finally(() => setPiecesLoaded(true));
+    }, []),
+  );
+
   useEffect(() => {
-    pieces
-      .list()
-      .then(setAllPieces)
-      .finally(() => setPiecesLoaded(true));
     profileStore.getUserProfile().then((profile) => setPlan(profile.plan));
     wardrobeSort.get().then(setSort);
     outfits

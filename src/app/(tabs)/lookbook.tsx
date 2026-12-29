@@ -30,7 +30,7 @@ import { SkeletonGrid } from "@/components/SkeletonGrid";
 import { SortSheet } from "@/components/SortSheet";
 import { errorMessage } from "@/lib/errorMessage";
 import { pickImage, type PickedImage } from "@/media/pickImage";
-import { todayString } from "@/storage/dates";
+import { formatDate, todayString } from "@/storage/dates";
 import { fits, type Fit } from "@/storage/fits";
 import { images } from "@/storage/images";
 import { imageSourceForInspo, inspo, type InspoImage } from "@/storage/inspo";
@@ -48,6 +48,7 @@ import {
 import {
     generateOutfitId,
     generateOutfitImageId,
+    imageSourceForOutfit,
     outfits,
     type Outfit,
 } from "@/storage/outfits";
@@ -58,10 +59,16 @@ import { theme } from "@/theme/tokens";
 
 type LookbookTab = "inspiration" | "myStyle";
 
+/** A tile under Inspiration: a saved photo, or an outfit marked for it. */
+type InspoEntry = { id: string; added: number; rating: number | null } & (
+  | { photo: InspoImage; outfit?: undefined }
+  | { outfit: Outfit; photo?: undefined }
+);
+
 export default function LookbookScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const inspoListRef = useRef<FlashListRef<InspoImage>>(null);
+  const inspoListRef = useRef<FlashListRef<InspoEntry>>(null);
   const myStyleListRef = useRef<FlashListRef<Outfit>>(null);
   const [activeTab, setActiveTab] = useState<LookbookTab>("inspiration");
   const [sorts, setSorts] = useState<Record<LookbookTab, LookbookSort>>({
@@ -435,11 +442,28 @@ export default function LookbookScreen() {
       groupCounts.set(groupId, (groupCounts.get(groupId) ?? 0) + 1);
     }
   }
+  // Groups hold saved photos only, so marked outfits appear under All.
+  const inspoEntries: InspoEntry[] = [
+    ...allInspo.map((photo) => ({
+      id: photo.id,
+      added: photo.added,
+      rating: photo.rating,
+      photo,
+    })),
+    ...allOutfits
+      .filter((outfit) => outfit.inInspo)
+      .map((outfit) => ({
+        id: outfit.id,
+        added: outfit.added,
+        rating: outfit.rating,
+        outfit,
+      })),
+  ];
   const shownInspo = selectedGroupId
-    ? allInspo.filter((entry) =>
+    ? inspoEntries.filter((entry) =>
         memberships[entry.id]?.includes(selectedGroupId),
       )
-    : allInspo;
+    : inspoEntries;
   const sortedInspo = sortLookbook(shownInspo, sorts.inspiration);
   const sortedOutfits = sortLookbook(allOutfits, sorts.myStyle);
   const selectedOutfit =
@@ -491,7 +515,7 @@ export default function LookbookScreen() {
             groups={groups}
             counts={groupCounts}
             all={{
-              count: allInspo.length,
+              count: inspoEntries.length,
               active: selectedGroupId === null,
               onPress: () => setSelectedGroupId(null),
             }}
@@ -518,13 +542,22 @@ export default function LookbookScreen() {
                 tintColor={theme.colors.accent}
               />
             }
-            renderItem={({ item }) => (
-              <InspoCard
-                entry={item}
-                onPress={() => setExpandedInspoId(item.id)}
-                onActionsPress={() => setInspoActionsId(item.id)}
-              />
-            )}
+            renderItem={({ item }) =>
+              item.photo ? (
+                <InspoCard
+                  entry={item.photo}
+                  onPress={() => setExpandedInspoId(item.id)}
+                  onActionsPress={() => setInspoActionsId(item.id)}
+                />
+              ) : (
+                <PhotoTile
+                  id={item.id}
+                  source={imageSourceForOutfit(item.outfit, "thumb")}
+                  accessibilityLabel={`My outfit from ${formatDate(item.outfit.dateWorn)}`}
+                  onPress={() => setSelectedOutfitId(item.id)}
+                />
+              )
+            }
             ListEmptyComponent={
               <View style={styles.empty}>
                 <Text style={styles.emptyBody}>
@@ -613,21 +646,21 @@ export default function LookbookScreen() {
             onPickCamera={() => handlePickOutfitSource("camera")}
             onPickLibrary={() => handlePickOutfitSource("library")}
           />
-
-          <OutfitDetailSheet
-            outfit={selectedOutfit}
-            pieces={allPieces}
-            startInEditMode={selectedOutfitId === newOutfitId}
-            onClose={() => {
-              setSelectedOutfitId(null);
-              setNewOutfitId(null);
-            }}
-            onSave={handleSaveOutfit}
-            onDelete={handleDeleteOutfit}
-            onSuggestPieces={plan === "free" ? undefined : suggestOutfitPieces}
-          />
         </>
       )}
+
+      <OutfitDetailSheet
+        outfit={selectedOutfit}
+        pieces={allPieces}
+        startInEditMode={selectedOutfitId === newOutfitId}
+        onClose={() => {
+          setSelectedOutfitId(null);
+          setNewOutfitId(null);
+        }}
+        onSave={handleSaveOutfit}
+        onDelete={handleDeleteOutfit}
+        onSuggestPieces={plan === "free" ? undefined : suggestOutfitPieces}
+      />
     </View>
   );
 }
