@@ -20,6 +20,10 @@ import {
 } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
+import {
+    PhotoGroups,
+    type PhotoGroupsProps,
+} from "@/components/lookbook/PhotoGroups";
 import { DateWornField } from "@/components/outfits/DateWornField";
 import { PiecePicker } from "@/components/outfits/PiecePicker";
 import { StarRating } from "@/components/StarRating";
@@ -41,6 +45,8 @@ interface OutfitDetailSheetProps {
    * for free accounts, which tag manually.
    */
   onSuggestPieces?: (outfit: Outfit) => Promise<string[]>;
+  /** Inspiration groups, offered once the outfit is in inspiration. */
+  groupProps: PhotoGroupsProps;
 }
 
 export function OutfitDetailSheet({
@@ -51,6 +57,7 @@ export function OutfitDetailSheet({
   onSave,
   onDelete,
   onSuggestPieces,
+  groupProps,
 }: OutfitDetailSheetProps) {
   const [editing, setEditing] = useState(startInEditMode);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -335,6 +342,11 @@ export function OutfitDetailSheet({
                 {currentOutfit.occasion || "Everyday outfit"}
               </Text>
               <StarRating value={currentOutfit.rating} />
+              {currentOutfit.inInspo ? (
+                <View style={styles.groups}>
+                  <PhotoGroups {...groupProps} />
+                </View>
+              ) : null}
               <Field label="Notes">
                 <Text
                   style={currentOutfit.note ? styles.value : styles.mutedValue}
@@ -667,6 +679,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing.xs,
+  },
+  // The chips scroll edge to edge, past the sheet's padding.
+  groups: {
+    marginHorizontal: -theme.spacing.md,
   },
   inspoRow: {
     flexDirection: "row",

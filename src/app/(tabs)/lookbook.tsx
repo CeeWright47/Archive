@@ -217,7 +217,12 @@ export default function LookbookScreen() {
     const previous = memberships[inspoId] ?? [];
     setMemberships((current) => ({ ...current, [inspoId]: groupIds }));
     try {
-      await inspoGroups.setPhotoGroups(inspoId, groupIds);
+      // Outfits marked for inspiration are grouped the same way as photos.
+      if (allOutfits.some((outfit) => outfit.id === inspoId)) {
+        await inspoGroups.setOutfitGroups(inspoId, groupIds);
+      } else {
+        await inspoGroups.setPhotoGroups(inspoId, groupIds);
+      }
     } catch (error) {
       setMemberships((current) => ({ ...current, [inspoId]: previous }));
       Alert.alert("Couldn’t update groups", errorMessage(error));
@@ -437,12 +442,7 @@ export default function LookbookScreen() {
   if (generatingFitFor) return <ArchiveLoadingScreen showTip={false} />;
 
   const groupCounts = new Map<string, number>();
-  for (const entry of allInspo) {
-    for (const groupId of memberships[entry.id] ?? []) {
-      groupCounts.set(groupId, (groupCounts.get(groupId) ?? 0) + 1);
-    }
-  }
-  // Groups hold saved photos only, so marked outfits appear under All.
+  // Groups hold saved photos and the outfits marked for inspiration.
   const inspoEntries: InspoEntry[] = [
     ...allInspo.map((photo) => ({
       id: photo.id,
@@ -459,6 +459,11 @@ export default function LookbookScreen() {
         outfit,
       })),
   ];
+  for (const entry of inspoEntries) {
+    for (const groupId of memberships[entry.id] ?? []) {
+      groupCounts.set(groupId, (groupCounts.get(groupId) ?? 0) + 1);
+    }
+  }
   const shownInspo = selectedGroupId
     ? inspoEntries.filter((entry) =>
         memberships[entry.id]?.includes(selectedGroupId),
@@ -555,6 +560,7 @@ export default function LookbookScreen() {
                   source={imageSourceForOutfit(item.outfit, "thumb")}
                   accessibilityLabel={`My outfit from ${formatDate(item.outfit.dateWorn)}`}
                   onPress={() => setSelectedOutfitId(item.id)}
+                  onLongPress={() => setSelectedOutfitId(item.id)}
                 />
               )
             }
@@ -562,7 +568,7 @@ export default function LookbookScreen() {
               <View style={styles.empty}>
                 <Text style={styles.emptyBody}>
                   {selectedGroupId
-                    ? "Nothing in this group yet. Hold a photo under All to add it, or add new ones here."
+                    ? "Nothing in this group yet. Hold a photo or one of your outfits under All to add it, or add new ones here."
                     : "No inspiration images yet."}
                 </Text>
               </View>
@@ -660,6 +666,7 @@ export default function LookbookScreen() {
         onSave={handleSaveOutfit}
         onDelete={handleDeleteOutfit}
         onSuggestPieces={plan === "free" ? undefined : suggestOutfitPieces}
+        groupProps={photoGroupProps(selectedOutfit?.id ?? "")}
       />
     </View>
   );
